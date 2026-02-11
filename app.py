@@ -6,11 +6,12 @@ from gspread_dataframe import get_as_dataframe, set_with_dataframe
 import secrets
 import unicodedata
 import os
+import streamlit.components.v1 as components
 
 # 1. CONFIGURACIÓN
-st.set_page_config(page_title="Gestor Grupo TONUCOS", layout="wide")
+st.set_page_config(page_title="TONUCOS Gestor", layout="wide")
 
-# --- FUNCIONES ---
+# --- FUNCIONES NÚCLEO ---
 def normalizar_texto(texto):
     if not texto: return ""
     texto = str(texto).upper().strip()
@@ -33,7 +34,9 @@ def conectar_google_sheet(nombre_archivo):
         creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_info, scope)
         client = gspread.authorize(creds)
         return client.open(nombre_archivo).worksheet("Invitados")
-    except Exception: return None
+    except Exception as e:
+        st.error(f"Error conexión: {e}")
+        return None
 
 def cargar_datos(archivo):
     sheet = conectar_google_sheet(archivo)
@@ -51,16 +54,29 @@ def guardar_datos(df_to_save, archivo):
         sheet.clear()
         set_with_dataframe(sheet, df_to_save.drop(columns=['Mesa_Num'], errors='ignore'))
 
-# --- DISEÑO CSS ---
+# --- DISEÑO CSS ULTRA COMPACTO (GRIS/NEGRO) ---
 st.markdown("""
     <style>
     .stApp { background-color: #ffffff; }
-    .main-header { text-align: center; padding: 10px; border-bottom: 2px solid #000; margin-bottom: 20px; }
-    .total-box { background-color: #000; color: #fff; padding: 10px; border-radius: 8px; text-align: center; }
-    .total-sub { background-color: #f1f3f6; border: 1px solid #ddd; padding: 10px; border-radius: 8px; text-align: center; color: #333; }
-    .mesa-header { background-color: #000; color: #fff; padding: 8px 15px; font-weight: bold; margin-top: 15px; border-radius: 5px; display: flex; justify-content: space-between; }
-    .stTextInput input { border: none !important; border-bottom: 2px solid #000 !important; border-radius: 0px !important; }
-    div[data-baseweb="select"] { border-radius: 8px !important; }
+    .block-container { padding-top: 0.5rem !important; padding-bottom: 0rem !important; }
+    
+    /* Totales Mini */
+    .total-black { background-color: #000; color: #fff; padding: 4px; border-radius: 4px; text-align: center; line-height: 1.1; }
+    .total-grey { background-color: #f1f3f6; border: 1px solid #cbd5e0; padding: 4px; border-radius: 4px; text-align: center; color: #333; line-height: 1.1; font-size: 13px; font-weight: bold; }
+    
+    /* Título Compacto */
+    .event-title { text-align: center; margin-top: -5px; margin-bottom: 8px; font-size: 18px; font-weight: bold; color: #000; text-transform: uppercase; }
+    
+    /* Cabecera de Mesa */
+    .mesa-header { background-color: #000; color: #fff; padding: 6px 12px; font-weight: bold; margin-top: 10px; border-radius: 4px; display: flex; justify-content: space-between; font-size: 14px; }
+    
+    /* Inputs y Formularios */
+    .stTextInput input { height: 32px !important; font-size: 14px !important; border-bottom: 1px solid #000 !important; }
+    .stExpander { border: 1px solid #000 !important; border-radius: 5px !important; margin-bottom: 5px !important; }
+    
+    hr { margin: 10px 0px !important; }
+    div[data-testid="stForm"] { padding: 10px !important; }
+    
     #MainMenu, footer, header {visibility: hidden;}
     </style>
 """, unsafe_allow_html=True)
@@ -73,71 +89,96 @@ if 'df' not in st.session_state or st.session_state.get('last_event') != nombre_
     st.session_state.df = cargar_datos(nombre_evento)
     st.session_state.last_event = nombre_evento
 
-if st.session_state.get("do_refresh"):
-    st.session_state.search_input = ""
-    st.session_state.do_refresh = False
+if "focus_key" not in st.session_state:
+    st.session_state.focus_key = 0
 
-# --- CABECERA CON LOGO ---
-col_l, col_c, col_r = st.columns([1, 2, 1])
-with col_c:
+if st.session_state.get("success_msg"):
+    st.toast(st.session_state.success_msg, icon="✅")
+    del st.session_state.success_msg
+
+# --- CABECERA COMPACTA ---
+c_l, c_c, c_r = st.columns([1.8, 1, 1.8])
+with c_c:
     if os.path.exists("logonegro.jpg"):
-        st.image("logonegro.jpg", use_container_width=True)
-    st.markdown(f"<h2 style='text-align: center; margin-top: -20px;'>{nombre_evento.upper()}</h2>", unsafe_allow_html=True)
+        st.image("logonegro.jpg", width=100)
 
-# --- PANEL DE TOTALES ---
+st.markdown(f"<div class='event-title'>{nombre_evento}</div>", unsafe_allow_html=True)
+
+# --- PANEL DE TOTALES MINI (6 COLUMNAS - GRIS/NEGRO) ---
 df_full = st.session_state.df
 if not df_full.empty:
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.markdown(f"<div class='total-box'><small>TOTAL</small><br><b>{len(df_full)}</b></div>", unsafe_allow_html=True)
-    c2.markdown(f"<div class='total-sub'><small>MAYOR</small><br><b>{len(df_full[df_full['Categoria']=='MAYOR'])}</b></div>", unsafe_allow_html=True)
-    c3.markdown(f"<div class='total-sub'><small>ADOL.</small><br><b>{len(df_full[df_full['Categoria']=='ADOLESCENTE'])}</b></div>", unsafe_allow_html=True)
-    c4.markdown(f"<div class='total-sub'><small>MENOR</small><br><b>{len(df_full[df_full['Categoria']=='MENOR'])}</b></div>", unsafe_allow_html=True)
-    c5.markdown(f"<div class='total-sub'><small>BEBÉ</small><br><b>{len(df_full[df_full['Categoria']=='BEBÉ'])}</b></div>", unsafe_allow_html=True)
+    # Contar mesas únicas ignorando vacías o mesa "0"
+    mesas_reales = df_full[df_full['Mesa'].str.strip().str.upper() != "0"]['Mesa'].nunique()
+    
+    t0, t1, t2, t3, t4, t5 = st.columns(6)
+    with t0: st.markdown(f"<div class='total-grey'><small>MESAS</small><br><b>{mesas_reales}</b></div>", unsafe_allow_html=True)
+    with t1: st.markdown(f"<div class='total-black'><small>TOTAL</small><br><b>{len(df_full)}</b></div>", unsafe_allow_html=True)
+    with t2: st.markdown(f"<div class='total-grey'><small>MAYOR</small><br>{len(df_full[df_full['Categoria']=='MAYOR'])}</div>", unsafe_allow_html=True)
+    with t3: st.markdown(f"<div class='total-grey'><small>ADOL.</small><br>{len(df_full[df_full['Categoria']=='ADOLESCENTE'])}</div>", unsafe_allow_html=True)
+    with t4: st.markdown(f"<div class='total-grey'><small>MENOR</small><br>{len(df_full[df_full['Categoria']=='MENOR'])}</div>", unsafe_allow_html=True)
+    with t5: st.markdown(f"<div class='total-grey'><small>BEBÉ</small><br>{len(df_full[df_full['Categoria']=='BEBÉ'])}</div>", unsafe_allow_html=True)
 
-# --- BUSCADOR Y ACCIONES ---
-st.markdown("<br>", unsafe_allow_html=True)
+st.markdown("<div style='margin-bottom: 10px;'></div>", unsafe_allow_html=True)
+
+# --- FORMULARIO REGISTRO ---
+with st.expander("➕ AÑADIR REGISTRO", expanded=True):
+    with st.form("alta_central", clear_on_submit=True):
+        f_m = st.text_input("N° MESA", key=f"mesa_{st.session_state.focus_key}")
+        f_c = st.selectbox("CATEGORÍA", ["MAYOR", "ADOLESCENTE", "MENOR", "BEBÉ"])
+        f_n = st.text_input("APELLIDO y nombre")
+        f_o = st.text_input("OBSERVACIONES")
+        
+        if st.form_submit_button("📥 AÑADIR A LA LISTA", use_container_width=True):
+            if f_n:
+                nuevo = pd.DataFrame([{"ID": secrets.token_hex(3).upper(), 
+                                       "Mesa": f_m if f_m else "0", 
+                                       "Nombre": f_n.upper().strip(), 
+                                       "Categoria": f_c, 
+                                       "Observaciones": f_o.upper().strip(), 
+                                       "Asistio": "NO"}])
+                st.session_state.df = pd.concat([st.session_state.df, nuevo], ignore_index=True)
+                guardar_datos(st.session_state.df, nombre_evento)
+                st.session_state.focus_key += 1
+                st.session_state.success_msg = f"Añadido: {f_n.upper()}"
+                st.rerun()
+
+# --- SCRIPT AUTOFOCO ---
+components.html(
+    f"""<script>
+        function setFocus() {{
+            var inputs = window.parent.document.querySelectorAll('input[type="text"]');
+            if (inputs.length > 0) {{ inputs[0].focus(); }}
+        }}
+        setTimeout(setFocus, 300);
+    </script>""", height=0
+)
+
+# --- BUSCADOR ---
 col_b, col_g = st.columns([3, 1])
 with col_b:
-    q_raw = st.text_input("🔍 BUSCAR INVITADO", key="search_input")
+    q_raw = st.text_input("🔍 BUSCAR", key="search_input", placeholder="Nombre...")
     s_query = normalizar_texto(q_raw)
 with col_g:
-    st.markdown("<br>", unsafe_allow_html=True)
-    if st.button("💾 GUARDAR Y REFRESCAR", use_container_width=True):
+    st.markdown("<div style='margin-top:28px'></div>", unsafe_allow_html=True)
+    if st.button("💾", use_container_width=True):
         guardar_datos(st.session_state.df, nombre_evento)
-        st.session_state.do_refresh = True
         st.rerun()
 
-# --- SIDEBAR ---
-with st.sidebar:
-    if os.path.exists("logonegro.jpg"):
-        st.image("logonegro.jpg")
-    st.markdown("---")
-    st.markdown("### 🖋️ NUEVO REGISTRO")
-    with st.form("alta", clear_on_submit=True):
-        f_m = st.text_input("MESA")
-        f_c = st.selectbox("TIPO", ["MAYOR", "ADOLESCENTE", "MENOR", "BEBÉ"])
-        f_n = st.text_input("NOMBRE")
-        f_o = st.text_input("NOTAS")
-        if st.form_submit_button("📥 AÑADIR INVITADO", use_container_width=True):
-            if f_n:
-                nuevo = pd.DataFrame([{"ID": secrets.token_hex(3).upper(), "Mesa": f_m if f_m else "0", "Nombre": f_n.upper().strip(), "Categoria": f_c, "Observaciones": f_o.upper().strip(), "Asistio": "NO"}])
-                st.session_state.df = pd.concat([st.session_state.df, nuevo], ignore_index=True)
-                guardar_datos(st.session_state.df, nombre_evento); st.rerun()
-
-# --- LISTADO ---
+# --- LISTADO POR MESAS ---
 df = st.session_state.df
 if not df.empty:
     df_view = df[df['Nombre'].apply(lambda x: s_query in normalizar_texto(x))] if s_query else df.copy()
     df_view['Mesa_Num'] = pd.to_numeric(df_view['Mesa'], errors='coerce').fillna(0).astype(int)
     
-    colors = {"MAYOR": "#F0F2F6", "ADOLESCENTE": "#D1E3FF", "MENOR": "#D1FFD7", "BEBÉ": "#FFD1F0"}
+    # Colores alto contraste para las filas
+    colors = {"MAYOR": "#cbd5e0", "ADOLESCENTE": "#90cdf4", "MENOR": "#9ae6b4", "BEBÉ": "#feb2b2"}
 
     for m in sorted(df_view['Mesa_Num'].unique()):
         invs = df_view[df_view['Mesa_Num'] == m]
         st.markdown(f"<div class='mesa-header'><span>🪑 MESA {m if m > 0 else '0'}</span><span>{len(invs)} PERS.</span></div>", unsafe_allow_html=True)
         
         for idx, row in invs.iterrows():
-            c_n, c_c, c_o, c_del = st.columns([4, 1.8, 2.5, 0.4])
+            c_n, c_c, c_o, c_del = st.columns([3, 1.8, 1.8, 0.4])
             with c_n: 
                 new_n = st.text_input(f"n_{idx}", row['Nombre'], label_visibility="collapsed")
                 if new_n != row['Nombre']: st.session_state.df.at[idx, 'Nombre'] = new_n.upper().strip()
@@ -149,7 +190,7 @@ if not df.empty:
                     st.session_state.df.at[idx, 'Categoria'] = new_c
                     guardar_datos(st.session_state.df, nombre_evento); st.rerun()
             with c_o:
-                new_o = st.text_input(f"o_{idx}", row['Observaciones'], label_visibility="collapsed", placeholder="Notas...")
+                new_o = st.text_input(f"o_{idx}", row['Observaciones'], label_visibility="collapsed", placeholder="Obs...")
                 if new_o != row['Observaciones']: st.session_state.df.at[idx, 'Observaciones'] = new_o.upper().strip()
             with c_del:
                 if st.button("🗑️", key=f"del_{idx}"):
